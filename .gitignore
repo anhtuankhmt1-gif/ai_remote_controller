@@ -1,0 +1,8 @@
+node_modules/
+__pycache__/
+*.pyc
+build/
+dist/
+installer_dist/
+host-agent/config.json
+host-agent/audit_log.jsonl

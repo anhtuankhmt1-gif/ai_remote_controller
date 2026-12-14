@@ -1,0 +1,13 @@
+{
+  "relay_url": "ws://localhost:8080",
+  "device_id": "",
+  "fixed_password": "",
+  "require_approval": false,
+  "allowed_search_roots": [
+    "."
+  ],
+  "require_confirmation_for_dangerous": true,
+  "audit_log_path": "audit_log.jsonl",
+  "openai_api_key": "",
+  "openai_model": "gpt-4o-mini"
+}

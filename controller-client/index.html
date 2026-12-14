@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Remote Controller</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 0; padding: 16px; background: #0f172a; color: #f8fafc; }
+    .grid { display: grid; grid-template-columns: 1fr 1.4fr; gap: 16px; }
+    @media (max-width: 820px) { .grid { grid-template-columns: 1fr; } }
+    .card { background: #1e293b; border-radius: 10px; padding: 14px; }
+    input, button { padding: 9px 11px; border-radius: 6px; border: 1px solid #334155; background: #0f172a; color: #f8fafc; }
+    button { background: #2563eb; border: none; cursor: pointer; font-weight: 600; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+    #screenPreview { width: 100%; border-radius: 8px; background: #020617; min-height: 220px; object-fit: contain; cursor: crosshair; }
+    #logBox { background: #020617; padding: 10px; border-radius: 8px; height: 220px; overflow-y: auto; font-family: monospace; font-size: 12px; white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <h2>AI Remote Controller — PC & Mobile</h2>
+  <div class="card" style="margin-bottom: 14px;">
+    <div class="row">
+      <input id="relayUrl" value="ws://localhost:8080" placeholder="Relay URL (ws://...)" style="min-width:200px;" />
+      <input id="deviceId" placeholder="ID máy đích (9 số)" inputmode="numeric" />
+      <input id="devicePassword" placeholder="Mật khẩu tạm / cố định" type="password" />
+      <button id="btnConnect">Kết nối</button>
+      <button id="btnSnap">Chụp màn hình</button>
+    </div>
+    <div class="row" style="margin-bottom:0;">
+      <input id="aiPrompt" placeholder="Ra lệnh AI: tìm tệp báo cáo, mở youtube.com, mở notepad..." style="flex:1; min-width:220px;" />
+      <button id="btnSendChat">Gửi Chat</button>
+      <button id="btnVoice" style="background:#059669;">Giọng nói</button>
+    </div>
+  </div>
+  <div class="grid">
+    <div class="card">
+      <h3>Trạng thái phiên & Phản hồi AI</h3>
+      <div id="logBox">Nhập ID máy đích và mật khẩu để kết nối...</div>
+    </div>
+    <div class="card">
+      <h3>Màn hình máy đích</h3>
+      <img id="screenPreview" alt="Target Screen" />
+    </div>
+  </div>
+  <script>
+    let ws = null;
+    const logBox = document.getElementById("logBox");
+    const imgEl = document.getElementById("screenPreview");
+    function appendLog(line) {
+      logBox.textContent += `[${new Date().toLocaleTimeString()}] ${line}\n`;
+      logBox.scrollTop = logBox.scrollHeight;
+    }
+    function sendCmd(payload) {
+      if (!ws || ws.readyState !== WebSocket.OPEN) { appendLog("Chưa kết nối tới Relay."); return; }
+      ws.send(JSON.stringify({ type: "command", ...payload }));
+    }
+    document.getElementById("btnConnect").onclick = () => {
+      const url = document.getElementById("relayUrl").value.trim();
+      const deviceId = document.getElementById("deviceId").value.trim();
+      const password = document.getElementById("devicePassword").value.trim();
+      ws = new WebSocket(url);
+      ws.onopen = () => {
+        ws.send(JSON.stringify({ type: "join_controller", deviceId, password, deviceName: navigator.userAgent.slice(0, 40) }));
+        appendLog("Đang kết nối tới ID " + deviceId + "...");
+      };
+      ws.onmessage = (ev) => {
+        const msg = JSON.parse(ev.data);
+        if (msg.type === "screen_frame" && msg.imageBase64) {
+          imgEl.src = "data:image/jpeg;base64," + msg.imageBase64;
+        } else {
+          appendLog(JSON.stringify(msg));
+        }
+      };
+      ws.onclose = () => appendLog("Phiên đã đóng.");
+    };
+    document.getElementById("btnSnap").onclick = () => sendCmd({ action: "capture_screen", maxWidth: 1280, quality: 70 });
+    document.getElementById("btnSendChat").onclick = () => {
+      const prompt = document.getElementById("aiPrompt").value.trim();
+      if (!prompt) return;
+      appendLog("Chat -> AI: " + prompt);
+      sendCmd({ action: "ai_task", instruction: prompt, source: "chat" });
+    };
+    imgEl.onclick = (e) => {
+      if (!imgEl.naturalWidth) return;
+      const rect = imgEl.getBoundingClientRect();
+      const x = Math.round((e.clientX - rect.left) * (imgEl.naturalWidth / rect.width));
+      const y = Math.round((e.clientY - rect.top) * (imgEl.naturalHeight / rect.height));
+      sendCmd({ action: "click", x, y, button: "left" });
+      appendLog(`Click tại (${x}, ${y})`);
+    };
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (SpeechRecognition) {
+      const recog = new SpeechRecognition();
+      recog.lang = "vi-VN";
+      recog.interimResults = false;
+      document.getElementById("btnVoice").onclick = () => { appendLog("Đang nghe giọng nói (vi-VN)..."); recog.start(); };
+      recog.onresult = (event) => {
+        const transcript = event.results[0][0].transcript;
+        document.getElementById("aiPrompt").value = transcript;
+        appendLog("Giọng nói -> AI: " + transcript);
+        sendCmd({ action: "ai_task", instruction: transcript, source: "voice" });
+      };
+    } else {
+      document.getElementById("btnVoice").disabled = true;
+      document.getElementById("btnVoice").textContent = "Trình duyệt không hỗ trợ Voice";
+    }
+  </script>
+</body>
+</html>
