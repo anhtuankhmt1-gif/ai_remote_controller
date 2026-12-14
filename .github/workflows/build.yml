@@ -5,6 +5,9 @@ on:
     branches: ["main"]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-windows-exe:
     runs-on: windows-latest
@@ -81,3 +84,36 @@ jobs:
         with:
           name: android-controller-apk
           path: ${{ runner.temp }}/mobile_app/android/app/build/outputs/apk/debug/app-debug.apk
+
+  publish-github-release:
+    needs: [build-windows-exe, build-android-apk]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download Windows artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: windows-host-exe-and-setup
+          path: release_assets/windows
+
+      - name: Download Android artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: android-controller-apk
+          path: release_assets/android
+
+      - name: Publish direct EXE and APK to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest-build
+          name: AI Remote Controller (Latest Build)
+          body: |
+            Bản đóng gói tự động mới nhất:
+            - **AI_Remote_Controller_Host_Setup_v3.0.exe**: Trình cài đặt Windows
+            - **AIRemoteHost.exe**: Bản chạy trực tiếp trên Windows
+            - **app-debug.apk**: Ứng dụng điều khiển trên Android
+          prerelease: false
+          make_latest: true
+          files: |
+            release_assets/windows/AIRemoteHost.exe
+            release_assets/windows/AI_Remote_Controller_Host_Setup_v3.0.exe
+            release_assets/android/app-debug.apk
