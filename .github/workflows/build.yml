@@ -1,49 +1,4 @@
-name: Build Windows EXE & Android APK
-
-on:
-  push:
-    branches: ["main"]
-  workflow_dispatch:
-
-jobs:
-  build-windows-exe:
-    runs-on: windows-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-
-      - name: Install Host Agent dependencies & PyInstaller
-        run: |
-          cd host-agent
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
-          pyinstaller --onefile --noconsole --name AIRemoteHost agent.py
-
-      - name: Install Inno Setup & build installer EXE
-        shell: pwsh
-        run: |
-          choco install innosetup -y
-          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
-          if (-not (Test-Path $iscc)) {
-            $iscc = Get-ChildItem "C:\" -Filter "ISCC.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
-          }
-          if (-not $iscc) { throw "ISCC.exe not found" }
-          & $iscc ".\packaging\setup_windows.iss"
-
-      - name: Upload Windows EXE & Setup artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: windows-host-exe-and-setup
-          path: |
-            host-agent/dist/AIRemoteHost.exe
-            installer_dist/windows_setup/*.exe
-
-  build-android-apk:
+build-android-apk:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -60,8 +15,13 @@ jobs:
           distribution: "temurin"
           java-version: "17"
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Configure Android SDK & accept licenses
+        run: |
+          export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
+          export ANDROID_HOME="$ANDROID_SDK_ROOT"
+          export PATH="$ANDROID_SDK_ROOT/cmdline-tools/latest/bin:$ANDROID_SDK_ROOT/cmdline-tools/16.0/bin:$ANDROID_SDK_ROOT/platform-tools:$PATH"
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
 
       - name: Initialize Capacitor & build Android Debug APK
         run: |
@@ -75,4 +35,4 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: android-controller-apk
-          path: /home/runner/work/_temp/mobile_app/android/app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ runner.temp }}/mobile_app/android/app/build/outputs/apk/debug/app-debug.apk
